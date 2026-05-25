@@ -1,66 +1,151 @@
 # PriceIQ Architecture
 
-Last updated: 2026-03-08
+Last updated: 2026-03-21
 
-## Repository Snapshot
-- Total tracked workspace files: `83`
-- Source files (`frontend/src`, `backend/src`, `shared`): `64`
-- Empty source files: `0`
+## 1. System Context
 
-## High-Level System
-PriceIQ is a full-stack TypeScript monorepo with a React/Vite frontend and an Express backend.
+PriceIQ is a full-stack TypeScript platform for live pricing visibility, alerting, and optimization workflows.
 
-- Frontend: SPA for dashboard, analytics, catalog search, compare, deals, wishlist, and price tracker.
-- Backend: REST API with auth, product/rules/alerts modules, and Prisma persistence.
-- Shared workspace: placeholder package for cross-project TS config/types.
+| Actor / System | Role |
+|---|---|
+| End User | Uses dashboard, search, compare, wishlist, tracker, and auth flows |
+| Frontend SPA | Presents UI and consumes backend APIs |
+| Backend API | Handles auth, business logic, and integrations |
+| PostgreSQL | Persistent storage for users, orgs, products, rules, alerts, analytics |
+| Redis | Queue/caching support for async and high-throughput operations |
+| Anthropic API | AI assistant responses and pricing guidance |
 
-## Runtime Components
-1. Frontend (`/frontend`)
-- Built with `React 18 + Vite`.
-- Uses `react-router` for route-level screens.
-- Uses `zustand` for auth state and localStorage-backed wishlist/tracker state.
-- Route-level lazy loading is enabled in `frontend/src/App.tsx`.
+## 2. High-Level Topology
 
-2. Backend (`/backend`)
-- Built with `Express 5 + TypeScript`.
-- Uses Prisma for DB access and schema migrations (`backend/prisma`).
-- Includes auth middleware and module-based route registration.
+```text
+Browser
+  |
+  v
+Frontend (React + Vite)
+  |
+  | HTTPS JSON requests (/api/v1/*)
+  v
+Backend (Express + TypeScript)
+  |\
+  | \--> Redis (queue/cache)
+  |
+  \----> PostgreSQL (Prisma ORM)
+```
 
-3. Data Sources
-- Live API-backed modules exist for auth/products/rules/alerts.
-- Current catalog/compare/wishlist/tracker UI is powered by a shared static catalog source:
-  `frontend/src/lib/deviceCatalog.ts`.
+## 3. Repository Layout
 
-## Frontend Structure
-- Entry: `frontend/src/main.tsx`
-- App/router: `frontend/src/App.tsx`
-- Layout shell/navigation: `frontend/src/components/layout/AppLayout.tsx`
-- Main pages: `frontend/src/pages/*`
-- Catalog data model/helpers: `frontend/src/lib/deviceCatalog.ts`
+| Path | Ownership |
+|---|---|
+| `frontend/src` | UI pages, layout, hooks, store, API clients |
+| `backend/src` | API routes, controllers, services, middleware, config |
+| `backend/prisma` | Data model and migrations |
+| `shared/` | Shared package placeholder for cross-workspace assets |
+| `run.md` | Deployment and execution runbook |
 
-### Key UX Flows
-1. Search catalog -> add to wishlist (`piq_wishlist`) or tracker (`piq_tracked`).
-2. Wishlist reads from same device catalog and supports target price (`piq_targets`).
-3. Tracker reads tracked items and renders synthetic 14-day trend charts.
-4. Compare tries exact/strong/fuzzy Amazon-link matching against catalog entries.
+## 4. Frontend Architecture
 
-## Backend Structure
-- Server bootstrap: `backend/src/index.ts`, `backend/src/app.ts`
-- Config: `backend/src/config/*`
-- Modules: `backend/src/modules/*`
-- Middleware: `backend/src/middleware/*`
-- Prisma schema/migrations: `backend/prisma/*`
+### 4.1 Runtime Layers
 
-## Request Path (Typical)
-1. Browser hits frontend route.
-2. Frontend state/UI resolves page behavior.
-3. API calls (where implemented) go via Axios client to backend `/api/v1/*`.
-4. Backend middleware validates/authenticates request.
-5. Controller -> service -> Prisma (if persistence needed) -> response.
+| Layer | Key Files | Responsibility |
+|---|---|---|
+| App bootstrap | `frontend/src/main.tsx` | App mount, React Query provider, toast provider |
+| Routing | `frontend/src/App.tsx` | Route mapping and lazy loading |
+| Layout shell | `frontend/src/components/layout/AppLayout.tsx` | Sidebar, topbar, global chat widget |
+| Pages | `frontend/src/pages/*` | Feature-level views (dashboard, analytics, catalog, etc.) |
+| State | `frontend/src/store/*` | Auth/session and UI-local state |
+| API access | `frontend/src/api/*` + `frontend/src/lib/apiBaseUrl.ts` | HTTP client and endpoint wrappers |
 
-## Current Constraints
-- Compare from arbitrary Amazon `dp` links is best-effort (closest catalog match) unless full product text is present in URL.
-- Catalog data is currently local static data, not yet DB-backed.
+### 4.2 Frontend Request Pattern
 
-## Recommended Next Architecture Step
-Move `deviceCatalog` into backend persistence and expose `GET /catalog/search` + `GET /catalog/:id` APIs, so all pages use one API source of truth.
+1. User action triggers a page-level event.
+2. Hook/API layer issues request to backend (`/api/v1/*`).
+3. Response updates local component state or global store.
+4. UI reflects loading, success, and error states.
+
+## 5. Backend Architecture
+
+### 5.1 Backend Layers
+
+| Layer | Key Files | Responsibility |
+|---|---|---|
+| Entry | `backend/src/index.ts` | Environment bootstrap and server start |
+| App wiring | `backend/src/app.ts` | Middleware setup, CORS, route registration |
+| Routing | `backend/src/modules/*/*.routes.ts` | Endpoint definitions |
+| Controllers | `backend/src/modules/*/*.controller.ts` | Request parsing + response shaping |
+| Services | `backend/src/modules/*/*.service.ts` | Business logic and persistence calls |
+| Persistence | `backend/src/config/database.ts`, Prisma client | PostgreSQL access |
+| Cross-cutting middleware | `backend/src/middleware/*` | Error handling, rate limiting, auth/tenant context |
+
+### 5.2 Exposed API Surface
+
+| Domain | Base Route |
+|---|---|
+| Auth | `/api/v1/auth` |
+| Users | `/api/v1/users` |
+| Products | `/api/v1/products` |
+| Rules | `/api/v1/rules` |
+| Analytics | `/api/v1/analytics` |
+| Competitors | `/api/v1/competitors` |
+| Alerts | `/api/v1/alerts` |
+| Optimization | `/api/v1/optimization` |
+| AI | `/api/v1/ai` |
+
+## 6. Data Model Summary
+
+Primary entities are defined in `backend/prisma/schema.prisma`.
+
+| Entity | Purpose |
+|---|---|
+| `Organization` | Tenant boundary and parent of user/product/rule data |
+| `User` | Authenticated actors with role-based access |
+| `Product` | Price-managed catalog item per organization |
+| `PriceHistory` | Historical price snapshots for trend analysis |
+| `PricingRule` | Configurable optimization conditions and actions |
+| `CompetitorProduct` | Competitor listing references and scraped price values |
+| `Alert` | Triggered pricing or system notifications |
+| `OptimizationRun` | Historical optimization execution metadata |
+| `AnalyticsSnapshot` | Periodic metrics snapshots for reporting |
+
+## 7. Authentication Flow
+
+| Step | Action |
+|---|---|
+| 1 | Frontend posts to `/api/v1/auth/register` or `/api/v1/auth/login` |
+| 2 | Backend validates input and checks credentials |
+| 3 | Backend issues `accessToken` + `refreshToken` |
+| 4 | Frontend stores auth session (localStorage + Zustand) |
+| 5 | Protected calls include `Authorization: Bearer <accessToken>` |
+
+## 8. Deployment Architecture
+
+| Component | Hosting |
+|---|---|
+| Frontend SPA | Vercel project (`frontend` root) |
+| Backend API | Vercel project (`backend` root) |
+| Database | Neon PostgreSQL |
+| Redis | Upstash Redis |
+
+### Production Critical Config
+
+| Variable | Why It Matters |
+|---|---|
+| `VITE_API_URL` | Determines frontend target backend URL |
+| `FRONTEND_URL` | Controls backend CORS allowlist |
+| `DATABASE_URL` | Connects backend to PostgreSQL |
+| `JWT_SECRET`, `JWT_REFRESH_SECRET` | Required for token signing and auth flow |
+
+## 9. Operational Risks and Guardrails
+
+| Risk | Impact | Guardrail |
+|---|---|---|
+| Wrong `VITE_API_URL` | Login/signup/API failures | Keep backend base URL only, no `/api/v1` suffix |
+| Missing `FRONTEND_URL` update | CORS rejection in browser | Add current frontend domain(s) to backend env |
+| Schema drift | Runtime DB errors | Run `prisma migrate` before deploy |
+| Token secret mismatch | Auth invalidation | Keep secrets stable per environment |
+
+## 10. Next Architecture Improvements
+
+1. Move static catalog data fully into backend APIs as single source of truth.
+2. Add API version contract docs (OpenAPI/Swagger) for client integration safety.
+3. Add centralized observability (structured logs + tracing + error aggregation).
+4. Introduce CI checks for docs, linting, tests, and migration validation.

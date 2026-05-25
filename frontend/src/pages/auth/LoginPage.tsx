@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
+import axios from 'axios'
 import client from '../../api/client'
 import { useAuthStore } from '../../store/authStore'
 
@@ -27,6 +28,16 @@ export default function LoginPage() {
     )
   }, [location.pathname, searchParams])
 
+  const getAuthErrorMessage = (err: unknown, fallback: string) => {
+    if (!axios.isAxiosError(err)) return fallback
+    const apiMessage = err.response?.data?.message
+    if (apiMessage) return apiMessage
+    if (!err.response) {
+      return 'Cannot reach backend API. Check VITE_API_URL (frontend) and FRONTEND_URL CORS (backend).'
+    }
+    return fallback
+  }
+
   const loginMutation = useMutation({
     mutationFn: () => client.post('/auth/login', { email: form.email, password: form.password }),
     onSuccess: (res) => {
@@ -35,7 +46,7 @@ export default function LoginPage() {
       toast.success('Welcome back ' + user.name)
       navigate('/')
     },
-    onError: (err: any) => toast.error(err.response?.data?.message || 'Login failed'),
+    onError: (err: unknown) => toast.error(getAuthErrorMessage(err, 'Login failed')),
   })
 
   const registerMutation = useMutation({
@@ -46,7 +57,7 @@ export default function LoginPage() {
       toast.success('Account created!')
       navigate('/')
     },
-    onError: (err: any) => toast.error(err.response?.data?.message || 'Registration failed'),
+    onError: (err: unknown) => toast.error(getAuthErrorMessage(err, 'Registration failed')),
   })
 
   const loading = loginMutation.isPending || registerMutation.isPending

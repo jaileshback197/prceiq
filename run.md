@@ -1,6 +1,6 @@
 # Run Guide
 
-Last updated: 2026-03-20
+Last updated: 2026-03-21
 
 ## Prerequisites
 - Node.js 18+
@@ -28,10 +28,10 @@ Set at minimum:
 - `JWT_SECRET`
 - `JWT_REFRESH_SECRET`
 - `PORT` (default `3001`)
-- `FRONTEND_URL` (for local: `http://localhost:5173`, for prod: your Vercel URL)
+- `FRONTEND_URL` (for local: `http://localhost:5173`, for prod: your frontend Vercel URL)
 - `REDIS_URL`
 - `ANTHROPIC_API_KEY`
-- `VITE_API_URL` (for local: `http://localhost:3001`, for prod: your backend URL)
+- `VITE_API_URL` (for local: `http://localhost:3001`, for prod: your backend Vercel URL)
 
 ## 3) Database Setup
 ```bash
@@ -88,8 +88,12 @@ Frontend on Vercel:
 - Environment variable: `VITE_API_URL` (set to backend Vercel URL)
 
 Important:
-- `FRONTEND_URL` supports comma-separated values, e.g. `https://priceiq-web.vercel.app,https://priceiq-web-git-main.vercel.app`.
+- `FRONTEND_URL` supports comma-separated values, e.g. `https://priceiq-saxo-srinivasbjs-projects.vercel.app,https://priceiq-saxo-k6qdi75c2-srinivasbjs-projects.vercel.app`.
 - For local production runtime, backend entrypoint remains `dist/index.js` via `npm start`.
+
+Current project links:
+- Frontend: `https://priceiq-saxo-srinivasbjs-projects.vercel.app`
+- Backend: `https://priceiq-backend.vercel.app`
 
 ## 7) Desktop Version
 - Open frontend URL in Chrome or Edge.
